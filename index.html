@@ -30,6 +30,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--acc);borde
 .g{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.cr{display:flex;align-items:center;justify-content:space-between;margin:5px 0}
 #gh{position:fixed;pointer-events:none;background:var(--acc);color:var(--bg);padding:4px 8px;border-radius:5px;z-index:20;max-width:240px}
 .em{color:var(--dim);font-style:italic;font-size:12px;padding:3px 0 3px 22px}.card.fl{animation:fl .9s}@keyframes fl{0%,50%{outline:2px solid var(--acc)}100%{outline:2px solid transparent}}.card.dg{opacity:.55}#list,#rail{user-select:none;-webkit-user-select:none}#list textarea,#list input{user-select:text;-webkit-user-select:text}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}input,textarea{-webkit-user-select:text;user-select:text}#st{cursor:pointer}#st.warn{color:#ffb74d;font-weight:600}.gr{display:none;cursor:grab;touch-action:none;font-size:16px}@media(pointer:coarse){.gr{display:inline-block}}
 @media(max-width:600px){body{flex-direction:column-reverse}#rail{width:auto;flex-direction:row;justify-content:space-around;padding:2px 0 max(2px,env(safe-area-inset-bottom))}.rb{width:40px;padding:4px 0}hr{display:none}}
 </style></head><body>
 <nav id="rail"></nav>
@@ -40,16 +41,17 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--acc);borde
 <label><input type="radio" name="m" value="add" checked> Add to Existing</label> <label><input type="radio" name="m" value="replace"> Replace All</label><br>
 <label>Old list to <select id="io"><option value="bin">Bin</option><option value="archive">Archive</option></select></label><br><button id="ok">Confirm Import</button><button onclick="imp.close()">Cancel</button></dialog>
 <dialog id="cd"><b>Suggested Pairings</b><div class="g" id="pr"></div><div id="cs"></div><button onclick="cd.close()">Done</button></dialog>
+<script src="config.js"></script>
 <script>
-const CLIENT_ID='PASTE_YOUR_CLIENT_ID.apps.googleusercontent.com',SCOPE='https://www.googleapis.com/auth/drive.appdata';
+const SCOPE='https://www.googleapis.com/auth/drive.appdata';
 const $=s=>document.querySelector(s),F=['text','cat','done','bin','bcat','o','note','link','today','gone'],KEEP=30*864e5,TODAY='__today__';
 const PAIRS=[['Midnight','#0f172a','#f59ebc','#7cc4ff','#e8eaed'],['Plum','#1a1625','#7cc4ff','#cba6f7','#f5f0e6'],['Forest','#101a17','#e8eaed','#a5d6a7','#d6f5e3'],['Graphite','#121417','#b4a7ff','#7cc4ff','#e8eaed'],['Rose','#1f1418','#fda4af','#f5c2e7','#fbeaf0'],['Ocean','#0b1a1f','#80deea','#64b5f6','#e0f7fa'],['Ember','#1c1410','#ffb74d','#ff8a65','#fff1e6'],['Mono','#111111','#bdbdbd','#e0e0e0','#f5f5f5']];
 const FIX={teh:'the',adn:'and',recieve:'receive',tommorow:'tomorrow',tomorow:'tomorrow',seperate:'separate',definately:'definitely',occured:'occurred',untill:'until',wich:'which',becuase:'because',shoping:'shopping',emial:'email',meating:'meeting',calender:'calendar',adress:'address',freind:'friend',wierd:'weird',dont:"don't",cant:"can't",didnt:"didn't",i:'I'};
 const PROMPT="Merge my current list with any other notes I add below. Remove duplicates and group into sensible categories.\nKeep my existing category names unless nothing fits. Don't drop or invent tasks. No nested bullets. Keep lines starting with > unchanged, directly under their task. Keep the # TODAY section as it is, even where a task also appears in a category.\nReply only with a code block in this format:\n\n# CATEGORY NAME\n- task\n  > optional note line\n\nMy current list:\n";
 let D=(()=>{try{const d=JSON.parse(localStorage.tdoc);if(d&&d.items)return d}catch(e){}return{v:1,items:[],cats:['SHOPPING','WORK','HOME'],catsT:1,theme:null,themeT:0}})();
-let view='todo',H={todo:[],archive:[],bin:[]},R={todo:[],archive:[],bin:[]},col=new Set(JSON.parse(localStorage.col||'[]')),last=0,tok,syncing=0,fl=null,ct,pdIn=0,blocked=0;
+let view='todo',H={todo:[],archive:[],bin:[]},R={todo:[],archive:[],bin:[]},col=new Set(JSON.parse(localStorage.col||'[]')),last=0,tok,syncing=0,fl=null,ct,pdIn=0,stale=0,tokExp=0,syncT;
 const now=()=>last=Math.max(Date.now(),last+1),uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now();
-const set=(i,f,v)=>{i[f]=v;(i.m=i.m||{})[f]=now()},save=()=>{if(!blocked)localStorage.tdoc=JSON.stringify(D)};
+const set=(i,f,v)=>{i[f]=v;(i.m=i.m||{})[f]=now()},persist=()=>{localStorage.tdoc=JSON.stringify(D)},save=()=>{try{const c=JSON.parse(localStorage.tdoc||'null');if(c&&c.items)D=merge(D,c)}catch(e){}persist();clearTimeout(syncT);if(localStorage.signed)syncT=setTimeout(()=>sync(0),5000)};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mk=o=>{const i={id:uid(),text:'',cat:'',done:false,bin:false,o:0,m:{},...o};F.forEach(f=>i.m[f]=now());return i};
 const live=()=>D.items.filter(i=>!i.gone&&!i.bin).sort((a,b)=>a.o-b.o),byId=id=>D.items.find(i=>i.id===id),copies=i=>D.items.filter(c=>c.link===i.id&&!c.gone);
@@ -74,9 +76,9 @@ function setNote(i,n){[i,...partners(i)].forEach(x=>set(x,'note',n))}
 function add(txt){const p=txt.split(/\.(?!\d)|\n/).map(s=>fix(s.replace(/^\s*[-*•]\s+/,'').trim())).filter(Boolean).map(cap);act(()=>{let o=topO();p.reverse().forEach(t=>D.items.push(mk({text:t,o:o--})))})}
 function newCat(){act(()=>{let n='NEW CATEGORY',k=2;while(D.cats.includes(n))n='NEW CATEGORY '+k++;D.cats.push(n);D.catsT=now()})}
 /* drawing */
-const row=(i,c)=>{const n=has(i),l=i.link||copies(i).length;return`<div class="row${i.done?' dn':''}" data-id="${i.id}"><b class="tk" data-a="tick" style="color:${c}">${i.done?'☑':'☐'}</b><span class="txt" data-a="edit">${esc(i.text)}</span><b class="b" data-a="note" style="${n?'color:var(--acc)':''}">${n?'✎':'▾'}</b>${view!='archive'&&(l||!i.today)?`<b class="b" data-a="lnk" style="${l?'color:var(--acc)':''}">🔗</b>`:''}<b class="b" data-a="x">×</b></div>`};
+const row=(i,c)=>{const n=has(i),l=i.link||copies(i).length;return`<div class="row${i.done?' dn':''}" data-id="${i.id}"><b class="b gr" data-a="grab">⠿</b><b class="tk" data-a="tick" style="color:${c}">${i.done?'☑':'☐'}</b><span class="txt" data-a="edit">${esc(i.text)}</span><b class="b" data-a="note" style="${n?'color:var(--acc)':''}">${n?'✎':'▾'}</b>${view!='archive'&&(l||!i.today)?`<b class="b" data-a="lnk" style="${l?'color:var(--acc)':''}">🔗</b>`:''}<b class="b" data-a="x">×</b></div>`};
 function card(k,items,o){const t=k===TODAY,inb=t||k==='',cl=col.has(k)&&!inb;
- const hd=inb?`<i>${t?(items.length?'':'Nothing planned yet'):view=='archive'?'Inbox':'Inbox · Drag Into a Category'}</i><span class="sp"></span>${!t&&items.length?'<b class="b" data-a="binall">🗑</b>':''}`:`<b class="b" data-a="col">${cl?'▸':'▾'}</b><span class="ct" data-a="ren">${esc(k)}</span><span class="sp"></span>${view=='todo'?'<b class="b" data-a="up">▲</b><b class="b" data-a="dn">▼</b><b class="b" data-a="cl">🔗</b>':''}<b class="b" data-a="xc">×</b>`;
+ const hd=inb?`<i>${t?(items.length?'':'Nothing planned yet'):view=='archive'?'Inbox':'Inbox · Drag Into a Category'}</i><span class="sp"></span>${!t&&items.length?'<b class="b" data-a="binall">🗑</b>':''}`:`<b class="b gr" data-a="grab">⠿</b><b class="b" data-a="col">${cl?'▸':'▾'}</b><span class="ct" data-a="ren">${esc(k)}</span><span class="sp"></span>${view=='todo'?'<b class="b" data-a="up">▲</b><b class="b" data-a="dn">▼</b><b class="b" data-a="cl">🔗</b>':''}<b class="b" data-a="xc">×</b>`;
  return`<section class="card${inb?' inb':''}" data-cat="${esc(k)}">${t&&items.length?'':`<div class="hd" data-a="hd">${hd}</div>`}${cl?'':items.length||inb?items.map(i=>row(i,inb?'var(--inb)':'var(--acc)')).join(''):'<div class="em">Empty · drag entries here</div>'}</section>`}
 function render(){
  document.querySelectorAll('.rb[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
@@ -129,7 +131,11 @@ function closePop(){if(!pop)return;document.removeEventListener('click',outside,
  if(JSON.stringify(nn)!==JSON.stringify(i.note||'')||(t&&t!==i.text))act(()=>{if(t&&t!==i.text)setText(i,t);if(JSON.stringify(nn)!==JSON.stringify(i.note||''))setNote(i,nn)})}
 /* drag and drop: mouse drags, touch long-presses */
 let dg=null,moved=0;
-document.addEventListener('pointerdown',e=>{if(view=='bin'||pop)return;const t=e.target.closest('#list .txt'),h=!t&&e.target.closest('#list .hd'),ba=e.target.closest('[data-a]'),hk=h&&h.parentNode.dataset.cat;if(!t&&!(hk&&hk!==TODAY&&view=='todo'&&ba&&['hd','ren'].includes(ba.dataset.a)))return;dg={id:t&&t.closest('.row').dataset.id,cat:t?null:hk,x:e.clientX,y:e.clientY,on:0,touch:e.pointerType=='touch'};if(dg.touch)dg.tm=setTimeout(()=>dg&&go(),350);else{try{e.target.setPointerCapture(e.pointerId)}catch(_){}}});
+document.addEventListener('pointerdown',e=>{if(view=='bin'||pop||e.button>0)return;
+ const rw=e.target.closest('#list .row'),hd=!rw&&e.target.closest('#list .hd'),ba=e.target.closest('[data-a]'),a=ba&&ba.dataset.a,hk=hd&&hd.parentNode.dataset.cat;
+ if(a&&!['edit','hd','ren','grab'].includes(a))return;if(!rw&&!(hk&&hk!==TODAY&&view=='todo'))return;
+ const tc=e.pointerType=='touch';dg={id:rw&&rw.dataset.id,cat:rw?null:hk,x:e.clientX,y:e.clientY,on:0,touch:tc};
+ if(a=='grab'){go();try{e.target.setPointerCapture(e.pointerId)}catch(_){}}else if(tc)dg.tm=setTimeout(()=>dg&&go(),350);else{try{e.target.setPointerCapture(e.pointerId)}catch(_){}}});
 document.addEventListener('selectstart',e=>{if(dg)e.preventDefault()});
 function go(){dg.on=1;const i=dg.cat?{text:dg.cat}:byId(dg.id),g=document.createElement('div');g.id='gh';g.textContent=i.text;document.body.appendChild(g);dg.g=g;document.querySelector(`[data-id="${dg.id}"]`)?.classList.add('dg');if(dg.cat)[...document.querySelectorAll('#list .card')].find(c=>c.dataset.cat===dg.cat)?.classList.add('dg');navigator.vibrate&&navigator.vibrate(15)}
 document.addEventListener('touchmove',e=>{if(dg&&dg.on)e.preventDefault()},{passive:false});
@@ -174,28 +180,38 @@ const setTheme=t=>{D.theme=t;D.themeT=now();theme();save()};
 $('#pr').onclick=e=>{const p=PAIRS[e.target.dataset.p];if(p){setTheme({BG:p[1],INB:p[2],ACC:p[3],INK:p[4],BTN:p[3]});colours()}};
 $('#cs').oninput=e=>{const t={...(D.theme||{BG:PAIRS[3][1],INB:PAIRS[3][2],ACC:PAIRS[3][3],INK:PAIRS[3][4],BTN:PAIRS[3][3]})};t[e.target.dataset.k]=e.target.value;setTheme(t)};
 /* sync with Google Drive (hidden app folder) */
-const st=m=>$('#st').textContent=m;
+const st=(m,w)=>{const e=$('#st');e.textContent=m;e.classList.toggle('warn',!!w)};
+function busy(){const a=document.activeElement;return dg||pop||document.querySelector('dialog[open]')||(a&&a.closest&&a.closest('#list'))}
 const gis=()=>new Promise((ok,no)=>{if(window.google&&google.accounts)return ok();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=ok;s.onerror=()=>no('offline');document.head.appendChild(s)});
-const token=ui=>gis().then(()=>new Promise((ok,no)=>google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:r=>r.access_token?(tok=r.access_token,localStorage.signed=1,ok()):no(r.error),error_callback:e=>no(e.type||'blocked')}).requestAccessToken({prompt:ui?'':'none'})));
+const token=ui=>gis().then(()=>new Promise((ok,no)=>google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:r=>r.access_token?(tok=r.access_token,tokExp=Date.now()+((r.expires_in||3600)-120)*1000,localStorage.signed=1,ok()):no(r.error),error_callback:e=>no(e.type||'blocked')}).requestAccessToken({prompt:ui?'':'none'})));
 function merge(a,b){const out={...a},map=new Map(a.items.map(i=>[i.id,i]));
  b.items.forEach(r=>{const l=map.get(r.id);if(!l)return map.set(r.id,r);const n={...l,m:{...l.m}};F.forEach(f=>{if((r.m[f]||0)>(l.m[f]||0)){n[f]=r[f];n.m[f]=r.m[f]}});map.set(r.id,n)});
  out.items=[...map.values()].filter(i=>!(i.gone&&Date.now()-i.m.gone>KEEP)&&!(i.bin&&!i.gone&&Date.now()-i.m.bin>KEEP));
  const c=(b.catsT||0)>(a.catsT||0)?b:a;out.cats=[...c.cats];out.catsT=c.catsT;out.items.forEach(i=>{if(i.cat&&!i.gone&&!i.bin&&!out.cats.includes(i.cat))out.cats.push(i.cat)});
  if((b.themeT||0)>(a.themeT||0)){out.theme=b.theme;out.themeT=b.themeT}return out}
-async function sync(ui){if(syncing)return;if(!navigator.onLine)return st('Offline · will sync when connected');if(!ui&&!localStorage.signed)return st('Tap Sync to connect Google Drive');
- syncing=1;st('Syncing…');
- try{if(!tok)await token(ui);const dr=async(u,o={})=>{let r=await fetch(u,{...o,headers:{...o.headers,Authorization:'Bearer '+tok}});if(r.status==401){await token(ui);r=await fetch(u,{...o,headers:{...o.headers,Authorization:'Bearer '+tok}})}if(!r.ok)throw'Drive error '+r.status;return r};
-  const q=await(await dr('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q='+encodeURIComponent("name='todo.json'"))).json(),id=q.files[0]&&q.files[0].id;
-  if(id){const rm=await(await dr(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json();if(rm.v>D.v)throw'Update needed: reload to get the newest version';D=merge(D,rm)}
-  save();theme();render();
-  if(id)await dr(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(D)});
-  else{const b='b'+uid();await dr('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({name:'todo.json',parents:['appDataFolder']})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(D)}\r\n--${b}--`})}
+async function sync(ui){if(syncing)return;
+ if(typeof CLIENT_ID=='undefined'||/PASTE_/.test(CLIENT_ID))return st('Add your Google client ID in config.js to enable sync',1);
+ if(!navigator.onLine)return st('Offline · changes are saved here and will sync when connected');
+ if(!ui&&!localStorage.signed)return st('Tap here to connect Google Drive',1);
+ if(busy()){clearTimeout(syncT);syncT=setTimeout(()=>sync(ui),3000);return}
+ syncing=1;if(ui)st('Syncing…');
+ try{if(!tok||Date.now()>tokExp){try{await token(ui)}catch(e){throw'AUTH'}}
+  const dr=async(u,o={})=>{const f=()=>fetch(u,{...o,headers:{...o.headers,Authorization:'Bearer '+tok}});let r=await f();if(r.status==401){try{await token(ui)}catch(e){throw'AUTH'}r=await f()}if(!r.ok)throw'Drive error '+r.status;return r};
+  const q=await(await dr('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q='+encodeURIComponent("name='todo.json'"))).json(),id=q.files[0]&&q.files[0].id;let remote='';
+  if(id){remote=await(await dr(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).text();const rm=JSON.parse(remote);if(rm.v>D.v)throw'Update needed: reload to get the newest version';if(busy())throw'BUSY';const before=JSON.stringify(D);D=merge(D,rm);if(JSON.stringify(D)!==before){persist();theme();render()}}
+  if(!id){const b='b'+uid();await dr('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:`--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({name:'todo.json',parents:['appDataFolder']})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(D)}\r\n--${b}--`})}
+  else if(JSON.stringify(D)!==remote)await dr(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(D)});
   st('Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))}
- catch(e){st('Sync failed: '+(e.message||e)+(localStorage.signed?'':''))}syncing=0}
-/* only one open copy: a second window asks the first, and stands down if it answers */
-if(window.BroadcastChannel){const bc=new BroadcastChannel('todosheet'),me=Math.random();bc.onmessage=e=>{const m=e.data;if(m.t=='hello'&&!blocked){bc.postMessage({t:'here',to:m.id});try{window.focus()}catch(_){}}else if(m.t=='here'&&m.to===me){blocked=1;document.body.innerHTML='<p style="margin:auto;padding:20px;text-align:center;line-height:1.6">ToDo Sheet is already open in another window.<br>Switch to that one and close this one.</p>';try{window.close()}catch(_){}}};bc.postMessage({t:'hello',id:me})}
+ catch(e){if(e==='BUSY'){clearTimeout(syncT);syncT=setTimeout(()=>sync(ui),3000)}else if(e==='AUTH')st('Sync paused · tap here to reconnect',1);else st('Sync failed: '+(e.message||e),1)}
+ syncing=0}
+/* live updates: other windows on this device, and other devices through Drive */
+addEventListener('storage',e=>{if(e.key=='tdoc')stale=1});
+setInterval(()=>{if(stale&&!busy()){stale=0;try{D=merge(D,JSON.parse(localStorage.tdoc));theme();render()}catch(_){}}},1000);
+setInterval(()=>{if(!document.hidden)sync(0)},60000);
+document.addEventListener('visibilitychange',()=>sync(0));
 /* side buttons, start up */
 $('#rail').innerHTML=[['v','todo','☰','TO DO'],['v','archive','▤','ARCHIVE'],['v','bin','🗑','BIN'],['hr'],['a','undo','↶','Undo'],['a','redo','↷','Redo'],['hr'],['a','copy','⧉','Copy All'],['a','imp','⤓','Import'],['a','sync','⟳','Sync'],['a','col','◐','Colours']].map(b=>b[0]=='hr'?'<hr>':`<button class="rb" ${b[0]=='v'?`data-v="${b[1]}"`:`data-x="${b[1]}"`}>${b[2]}<small>${b[3]}</small></button>`).join('');
+$('#st').onclick=()=>sync(1);
 $('#rail').onclick=e=>{const b=e.target.closest('.rb');if(!b)return;if(b.dataset.v){view=b.dataset.v;render()}else{const x=b.dataset.x;({undo,redo,copy:copyAll,imp:()=>{$('#it').value='';prev();imp.showModal()},sync:()=>sync(1),col:colours})[x]()}};
 theme();D.items=D.items.filter(i=>!(i.gone&&Date.now()-i.m.gone>KEEP)&&!(i.bin&&!i.gone&&Date.now()-i.m.bin>KEEP));render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
