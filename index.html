@@ -40,7 +40,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--acc);borde
 <label>Old list to <select id="io"><option value="bin">Bin</option><option value="archive">Archive</option></select></label><br><button id="ok">Confirm Import</button><button onclick="imp.close()">Cancel</button></dialog>
 <dialog id="cd"><b>Suggested Pairings</b><div class="g" id="pr"></div><div id="cs"></div><button onclick="cd.close()">Done</button></dialog>
 <script>
-const CLIENT_ID='PASTE_YOUR_CLIENT_ID.apps.googleusercontent.com',SCOPE='https://www.googleapis.com/auth/drive.appdata';
+const CLIENT_ID='164999703544-fjlrt7s85ooof3tjbnlinksjeq6oqb6a.apps.googleusercontent.com',SCOPE='https://www.googleapis.com/auth/drive.appdata';
 const $=s=>document.querySelector(s),F=['text','cat','done','bin','bcat','o','note','link','today','gone'],KEEP=30*864e5,TODAY='\0today';
 const PAIRS=[['Midnight','#0f172a','#f59ebc','#7cc4ff','#e8eaed'],['Plum','#1a1625','#7cc4ff','#cba6f7','#f5f0e6'],['Forest','#101a17','#e8eaed','#a5d6a7','#d6f5e3'],['Graphite','#121417','#b4a7ff','#7cc4ff','#e8eaed'],['Rose','#1f1418','#fda4af','#f5c2e7','#fbeaf0'],['Ocean','#0b1a1f','#80deea','#64b5f6','#e0f7fa'],['Ember','#1c1410','#ffb74d','#ff8a65','#fff1e6'],['Mono','#111111','#bdbdbd','#e0e0e0','#f5f5f5']];
 const FIX={teh:'the',adn:'and',recieve:'receive',tommorow:'tomorrow',tomorow:'tomorrow',seperate:'separate',definately:'definitely',occured:'occurred',untill:'until',wich:'which',becuase:'because',shoping:'shopping',emial:'email',meating:'meeting',calender:'calendar',adress:'address',freind:'friend',wierd:'weird',dont:"don't",cant:"can't",didnt:"didn't",i:'I'};
